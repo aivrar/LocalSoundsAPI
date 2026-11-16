@@ -96,6 +96,14 @@
 
 ---
 
+### "Busy: ... is already generating" message
+
+Each engine runs one job at a time. Another browser tab, a remote script, or a double request already has a job running on that engine. Its progress bar shows "(started elsewhere)". Wait for it to finish, or use a different engine; different engines can run at the same time if you have the VRAM. If you see "Busy" for *every* engine, the server is in strict mode (`JOB_CONCURRENCY = "single"` in `config.py`).
+
+A "save_path is in use" message means another engine's running job is writing to that same project folder. Choose another `save_path` or wait.
+
+---
+
 ## Job Recovery
 
 ### How to recover a failed TTS job

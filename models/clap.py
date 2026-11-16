@@ -1,4 +1,5 @@
 import os, gc
+import threading
 from pathlib import Path
 import torch
 from transformers import ClapModel, ClapProcessor
@@ -15,7 +16,21 @@ REVISION = "refs/pr/3"      # contains model.safetensors + everything else
 _clap_model = None
 _processor = None
 
-def load_clap(device="cuda:0"):  # Changed: Accept dynamic device
+# CLAP is shared by Stable Audio and ACE-Step, which can now be loaded (and run)
+# at the same time. Owners are reference-counted so unloading one engine doesn't
+# pull CLAP out from under the other.
+_lock = threading.RLock()
+_owners: set = set()
+
+def load_clap(device="cuda:0", owner=None):  # Changed: Accept dynamic device
+    with _lock:
+        result = _load_clap_locked(device)   # raises on failure → owner not recorded
+        if owner:
+            _owners.add(owner)
+        return result
+
+
+def _load_clap_locked(device):
     global _clap_model, _processor
     if _clap_model is not None:
         return _clap_model, _processor
@@ -36,17 +51,28 @@ def load_clap(device="cuda:0"):  # Changed: Accept dynamic device
         )
         print("[CLAP] Download complete")
 
-    _clap_model = ClapModel.from_pretrained(str(MODEL_DIR)).to(device).eval()
-    _processor = ClapProcessor.from_pretrained(str(MODEL_DIR))
+    model = ClapModel.from_pretrained(str(MODEL_DIR)).to(device).eval()
+    processor = ClapProcessor.from_pretrained(str(MODEL_DIR))
+    _clap_model, _processor = model, processor   # only publish a complete pair
     print(f"[CLAP] Loaded on {device}")
     return _clap_model, _processor
 
 
-def unload_clap() -> None:
-    """Unload the CLAP model and processor from GPU memory.
+def unload_clap(owner=None) -> None:
+    """Release `owner`'s use of CLAP; unload it from GPU memory once no engine owns it.
 
     Deletes the objects, clears PyTorch cache. Safe to call even if nothing is loaded.
     """
+    with _lock:
+        if owner:
+            _owners.discard(owner)
+        if _owners:
+            print(f"[CLAP] Still used by {sorted(_owners)} → keeping it loaded")
+            return
+        _unload_clap_locked()
+
+
+def _unload_clap_locked() -> None:
     global _clap_model, _processor
     if _clap_model is not None:
         del _clap_model

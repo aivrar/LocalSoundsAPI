@@ -66,32 +66,25 @@ def voice_transcribe():
     if not audio_path:
         return jsonify({"error": "File not found"}), 404
 
-    # SMART RELOAD — ONLY IF NEEDED
-    current_dev = getattr(whisper_mod, "_current_device", None)
-
-    if whisper_mod.whisper_model is None:
-        log.info(f"[VOICE] Whisper not loaded → loading on {device}")
-        whisper_mod.load_whisper(device)
-    elif current_dev != device:
-        log.info(f"[VOICE] Device changed {current_dev} → {device} → reloading")
-        whisper_mod.unload_whisper()
-        whisper_mod.load_whisper(device)
-    else:
-        log.info(f"[VOICE] Whisper already on {device} → reusing (no reload)")
-
-    # Now transcribe
+    # Hold Whisper while we use it; load / move it only if no other job relies on it
+    whisper_mod.acquire_user()
     try:
-        result = whisper_mod.whisper_model.transcribe(
+        whisper_mod.ensure_loaded(device)
+        result = whisper_mod.transcribe(
             str(audio_path),
             word_timestamps=True,
             fp16=False,
             condition_on_previous_text=False,
         )
+        if result is None:
+            return jsonify({"error": "Whisper model not loaded"}), 500
     except Exception as e:
         if transcribe_cancel_event.is_set():
             return jsonify({"cancelled": True}), 200
         log.error(f"Whisper failed: {e}")
         return jsonify({"error": "Transcription failed"}), 500
+    finally:
+        whisper_mod.release_user()
 
     words = []
     full_text = []

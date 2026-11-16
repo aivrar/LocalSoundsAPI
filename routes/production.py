@@ -134,22 +134,26 @@ def transcribe():
     # ——— Start fresh transcription ———
     log.info(f"Starting transcription → {audio_path.name}")
 
-    # Load Whisper if needed
-    if whisper_mod.whisper_model is None:
-        log.info("Whisper model not loaded → loading now (this may take a moment)")
-        if not whisper_mod.load_whisper():
-            log.error("Failed to load Whisper model")
-            return jsonify({"error": "Failed to load Whisper model"}), 500
-
+    # Hold Whisper for this transcription (concurrent TTS jobs may otherwise unload it)
+    whisper_mod.acquire_user()
     try:
-        result = whisper_mod.whisper_model.transcribe(
+        if whisper_mod.whisper_model is None:
+            log.info("Whisper model not loaded → loading now (this may take a moment)")
+            if not whisper_mod.ensure_loaded():
+                log.error("Failed to load Whisper model")
+                return jsonify({"error": "Failed to load Whisper model"}), 500
+        result = whisper_mod.transcribe(
             str(audio_path),
             word_timestamps=True,
             fp16=False
         )
+        if result is None:
+            return jsonify({"error": "Whisper model not loaded"}), 500
     except Exception as e:
         log.error(f"Whisper transcription crashed: {e}")
         return jsonify({"error": "Transcription failed"}), 500
+    finally:
+        whisper_mod.release_user()
 
     # ——— Process words & build full text ———
     words = []

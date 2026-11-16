@@ -298,6 +298,13 @@ def ace_post_process(wav_path: str) -> str:
     return wav_path
 
 def score_with_clap(audio_np: np.ndarray, prompt: str, rate: int = 44100) -> float:
+    """Thread-safe wrapper: CLAP is shared with Stable Audio, which may score concurrently."""
+    from models import clap as clap_mod
+    with clap_mod._lock:
+        return _score_with_clap_locked(audio_np, prompt, rate)
+
+
+def _score_with_clap_locked(audio_np: np.ndarray, prompt: str, rate: int = 44100) -> float:
     """
     Score audio vs text using the globally loaded CLAP model.
     Works for both ACE-Step and Stable Audio — automatically uses correct GPU.

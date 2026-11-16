@@ -29,6 +29,8 @@ import numpy as np
 import soundfile as sf
 from flask import request, jsonify
 from . import bp
+import job_state
+from job_state import gpu_job
 from save_utils import handle_save
 from config import (
     OUTPUT_DIR, VOICE_DIR, PROJECTS_OUTPUT, FISH_AUTO_TRIGGER_JOB_RECOVERY_ATTEMPTS,
@@ -52,11 +54,21 @@ def is_cancelled() -> bool:
     except queue.Empty:
         return False
 
+
+def _drain_cancel_queue():
+    """Drop stale Stop presses (e.g. Stop clicked while idle) so they can't kill the next job."""
+    while True:
+        try:
+            cancel_queue.get_nowait()
+        except queue.Empty:
+            return
+
 @bp.route("/fish_cancel", methods=["POST"])
 def fish_cancel():
     print(f"[{_ts()} FISH_INFER] CANCEL REQUEST RECEIVED")
-    cancel_queue.put(True)
-    return jsonify({"message": "Fish generation cancelled"})
+    applied = job_state.cancel_job("fish", lambda: cancel_queue.put(True))
+    return jsonify({"message": "Fish generation cancelled" if applied else "No matching Fish job to cancel",
+                    "cancelled": applied})
 
 def _ffmpeg_args(fmt: str):
     """Return ffmpeg codec/quality arguments for the requested output format.
@@ -77,6 +89,7 @@ def _ffmpeg_args(fmt: str):
     return args
 
 @bp.route("/fish_infer", methods=["POST"])
+@gpu_job("fish", on_start=_drain_cancel_queue)
 def fish_infer():
     print(f"\n{'='*100}")
     print(f"[{_ts()} FISH_INFER] NEW FISH INFERENCE REQUEST")
@@ -105,6 +118,9 @@ def fish_infer():
             return jsonify({"message": "Set save_path to the folder you want to recover"}), 400
 
         job_dir = PROJECTS_OUTPUT / target if "/" not in target and "\\" not in target else Path(target).expanduser().resolve()
+        owner = job_state.claim_dir(job_dir)   # before reading job.json
+        if owner:
+            return job_state.dir_in_use_response(owner)
         job_file = job_dir / "job.json"
 
         if not job_file.exists():
@@ -157,7 +173,7 @@ def fish_infer():
     save_path_input = (save_path_raw or "").strip()
 
     if not save_path_input:
-        stem = f"fish_{int(time.time())}"
+        stem = f"fish_{int(time.time())}_{uuid.uuid4().hex[:6]}"
         job_dir = OUTPUT_DIR / f"temp_{stem}"
         final_stem = stem
     elif "/" in save_path_input or "\\" in save_path_input:
@@ -170,6 +186,9 @@ def fish_infer():
         job_dir = PROJECTS_OUTPUT / save_path_input
         final_stem = save_path_input
 
+    owner = job_state.claim_dir(job_dir)
+    if owner:   # another engine's running job writes to this folder
+        return job_state.dir_in_use_response(owner)
     job_dir.mkdir(parents=True, exist_ok=True)
     stem = final_stem
     job_file = job_dir / "job.json"
@@ -235,6 +254,11 @@ def fish_infer():
         gpu_id=getattr(fish_mod, "fish_device_id", "0"),
     )
     # ——————— GENERATION WITH FULL SAFETY & CONSISTENCY ———————
+    job_state.set_stage("preparing", f"Preparing {len(chunks)} chunk(s)")
+    if d.get("verify_whisper", False):
+        # keep the shared Whisper model for this whole job: no other job may
+        # unload it or move it to another device while we verify with it
+        job_state.hold(whisper_mod.acquire_user, whisper_mod.release_user)
     max_retries = int(d.get("auto_retry", FISH_AUTO_TRIGGER_JOB_RECOVERY_ATTEMPTS))      # ← now defaults to 3 like the others
     tolerance = float(d.get("tolerance", 80))      # ← pulled out for clarity
     sr = 24000
@@ -255,15 +279,17 @@ def fish_infer():
                 dev = resolve_device(d.get("whisperDeviceSelect") or "cpu")
                 if whisper_mod.whisper_model is None or whisper_mod._current_device != dev:
                     print(f"[MODEL] verify_whisper=True → loading Whisper on {dev}")
-                    whisper_mod.load_whisper(dev)
+                    whisper_mod.ensure_loaded(dev)
             else:
                 if whisper_mod.whisper_model is not None:
                     print(f"[MODEL] verify_whisper=False → unloading Whisper to free VRAM")
-                    whisper_mod.unload_whisper()
+                    whisper_mod.unload_if_unused()
                     
             for i in range(start_from_chunk, len(chunks)):
                 if is_cancelled():
                     return jsonify({"error": "Cancelled"}), 499
+                job_state.set_progress(i, len(chunks), unit="chunk",
+                                       message=f"Chunk {i + 1}/{len(chunks)}")
 
                 chunk_text = chunks[i]
                 retry_count = 0
@@ -300,6 +326,7 @@ def fish_infer():
                         print(f"[{_ts()} FISH] {i:03d} → {dur:.2f}s (success)")
 
                         _update_chunk_success(job_file, i, dur)
+                        job_state.set_progress(i + 1, len(chunks), unit="chunk")
 
                         # Track retry count
                         try:
@@ -330,6 +357,7 @@ def fish_infer():
                                 "recover_command": f"##recover## (save_path: {job_dir.name})"
                             }), 200
 
+                        job_state.set_message(f"Chunk {i + 1}/{len(chunks)}: retry {retry_count}/{max_retries}")
                         print(f"[{_ts()} FISH RETRY] {i:03d} → {retry_count}/{max_retries} failed ({error_msg}) → retrying...")
                         time.sleep(1)
 
@@ -344,6 +372,9 @@ def fish_infer():
         }), 200
 
     # ——————— FINAL ASSEMBLY ———————
+    if is_cancelled():  # Stop pressed during the last chunk → don't assemble
+        return jsonify({"error": "Cancelled", "job_folder": str(job_dir.name)}), 499
+    job_state.set_stage("finalizing", "Assembling final audio & cleaning up")
     missing_chunks = [
         f"chunk_{i:03d}.wav" for i in range(len(chunks))
         if not (job_dir / f"chunk_{i:03d}.wav").exists()

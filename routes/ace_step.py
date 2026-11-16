@@ -11,6 +11,8 @@ import torch
 from flask import request, jsonify, make_response
 from pathlib import Path
 from . import bp
+import job_state
+from job_state import gpu_job
 from config import OUTPUT_DIR, FFMPEG_BIN, PROJECTS_OUTPUT
 from models.ace_step_loader import load_ace, unload_ace, is_model_loaded, generate as ace_generate
 from save_utils import handle_save
@@ -27,6 +29,7 @@ def _ffmpeg_args(fmt: str):
     return []  # WAV = no extra args
 
 @bp.route("/ace_load", methods=["POST"])
+@gpu_job("ace_step", kind="load")
 def ace_load():
     """Load the ACE-Step model onto the specified GPU.
 
@@ -47,6 +50,7 @@ def ace_load():
 
 
 @bp.route("/ace_unload", methods=["POST"])
+@gpu_job("ace_step", kind="unload")
 def ace_unload():
     """Unload the ACE-Step model and free VRAM.
 
@@ -62,6 +66,7 @@ def ace_status():
     return jsonify({"loaded": is_model_loaded()})
 
 @bp.route("/ace_infer", methods=["POST"])
+@gpu_job("ace_step")
 def ace_infer():
     """Generate music using ACE-Step.
 
@@ -121,6 +126,10 @@ def ace_infer():
             else:
                 save_dir = PROJECTS_OUTPUT / save_path
                 stem = save_path
+            # another engine's running job may target the same folder/file name
+            owner = job_state.claim_dir(save_dir)
+            if owner:
+                return job_state.dir_in_use_response(owner)
             save_dir.mkdir(parents=True, exist_ok=True)
         else:
             save_dir = None
@@ -181,6 +190,7 @@ def ace_infer():
 
 
         # AUTO-LOAD
+        job_state.set_stage("preparing", "Loading ACE-Step model")
         if not is_model_loaded():
             device_raw = d.get("device", "0")
             print(f"[MUSIC] Loading model on GPU {device_raw}...")
@@ -197,6 +207,8 @@ def ace_infer():
 
             variant_seed = str(random.randint(0, 2**32 - 1)) if use_random_seed else str(int(raw_seed))
             print(f"[VARIANT {i+1}/{num_waveforms}] Seed: {variant_seed}")
+            job_state.set_progress(i, num_waveforms, unit="variant",
+                                   message=f"Generating variant {i+1}/{num_waveforms}")
 
             ace_generate(
                 prompt=prompt,
@@ -232,7 +244,9 @@ def ace_infer():
 
             print(f"[VARIANT {i+1}] CLAP: {score:.4f} | {Path(tmp).name}")
             torch.cuda.empty_cache()
+            job_state.set_progress(i + 1, num_waveforms, unit="variant")
 
+        job_state.set_stage("finalizing", "Saving & converting")
         results.sort(key=lambda x: x["score"], reverse=True)
 
         # SAVE WITH FORMAT CONVERSION

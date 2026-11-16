@@ -1,3 +1,5 @@
+import { registerEngine, describeResponse } from "./job-progress.js";
+
 // Auto-update language display when voice changes
 document.addEventListener("DOMContentLoaded", () => {
   const voiceSelect = document.getElementById("kokoroVoiceSelect");
@@ -42,6 +44,7 @@ export function initKokoroGenerate() {
   const stopBtn = document.getElementById("kokoroStopBtn");
   const status = document.getElementById("kokoroGenStatus");
   const result = document.getElementById("kokoroResult");
+  const job = registerEngine("kokoro", { genBtn, stopBtn, status, cancelUrl: "/kokoro_stop" });
 
   // === LIVE VALUE DISPLAY ===
   const updateDisplay = (inputId, displayId, format = (v) => v) => {
@@ -63,6 +66,8 @@ export function initKokoroGenerate() {
 
   // === GENERATE ===
   genBtn.onclick = async () => {
+    if (job.active) return;
+
     const get = (id, fallback) => {
       const el = document.getElementById(id);
       return el ? el.value.trim() || fallback : fallback;
@@ -87,51 +92,59 @@ export function initKokoroGenerate() {
     };
 
     if (!payload.text || !payload.voice) {
-      status.textContent = "Falta texto o voz";
+      status.textContent = "Missing text or voice";
       return;
     }
 
-    status.textContent = "Generating...";
-    stopBtn.disabled = false;
+    if (!(await job.begin())) return;
+    result.innerHTML = "";
 
-    // Auto-load
-    const st = await fetch("/kokoro_status").then(r => r.json());
-    if (!st.loaded) {
-      await fetch("/kokoro_load", {
+    try {
+      // Auto-load
+      const st = await fetch("/kokoro_status").then(r => r.json());
+      if (!st.loaded) {
+        job.message(`Loading Kokoro on ${payload.kokoroDeviceSelect}…`);
+        await fetch("/kokoro_load", {
+          method: "POST",
+          headers: job.headers(),
+          body: JSON.stringify({ device: payload.kokoroDeviceSelect })
+        });
+      }
+      if (job.cancelRequested) return job.end("Cancelled");
+
+      // Generate
+      const resp = await fetch("/kokoro_infer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ device: payload.kokoroDeviceSelect })
-      });
-    }
+        headers: job.headers(),
+        body: JSON.stringify(payload)
+      }).then(r => r.json());
 
-    // Generate
-    const resp = await fetch("/kokoro_infer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }).then(r => r.json());
+      const mime = {
+        "wav": "wav", "mp3": "mpeg", "ogg": "ogg", "flac": "x-flac", "m4a": "mp4"
+      }[resp.format] || "wav";
 
-    status.textContent = "";
-    stopBtn.disabled = true;
-
-    const mime = {
-      "wav": "wav", "mp3": "mpeg", "ogg": "ogg", "flac": "x-flac", "m4a": "mp4"
-    }[resp.format] || "wav";
-
-    if (resp.audio_base64) {
-      result.innerHTML = `<audio controls class="w-100"><source src="data:audio/${mime};base64,${resp.audio_base64}"></audio>`;
-    } else if (resp.filename) {
-      const url = `/file/${resp.filename}?rel=${encodeURIComponent(resp.saved_rel || resp.filename)}&t=${Date.now()}`;
-      result.innerHTML = `
-        <audio controls class="w-100"><source src="${url}" type="audio/${mime}"></audio>
-        <br><a href="${url}" class="btn btn-sm btn-outline-light mt-2" target="_blank">Download</a>`;
+      if (resp.audio_base64) {
+        result.innerHTML = `<audio controls class="w-100"><source src="data:audio/${mime};base64,${resp.audio_base64}"></audio>`;
+        job.end("Done");
+      } else if (resp.filename) {
+        const url = `/file/${resp.filename}?rel=${encodeURIComponent(resp.saved_rel || resp.filename)}&t=${Date.now()}`;
+        result.innerHTML = `
+          <audio controls class="w-100"><source src="${url}" type="audio/${mime}"></audio>
+          <br><a href="${url}" class="btn btn-sm btn-outline-light mt-2" target="_blank">Download</a>`;
+        job.end("Done");
+      } else {
+        job.end(describeResponse(resp));
+      }
+    } catch (err) {
+      console.error(err);
+      job.end(`Error: ${err.message}`);
     }
   };
 
-  stopBtn.onclick = () => {
-    fetch("/kokoro_stop", { method: "POST" });
-    status.textContent = "Cancelado";
+  stopBtn.onclick = async () => {
     stopBtn.disabled = true;
+    status.textContent = "Cancelling after the current chunk…";
+    await job.stop();
   };
 }
 

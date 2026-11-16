@@ -73,7 +73,7 @@ def load_stable_audio(device: str = "0") -> tuple[bool, str]:
     try:
         print("[LOAD] Loading CLAP (auto-download if missing)...")
         from models.clap import load_clap
-        clap_model, clap_processor = load_clap(str(dev))
+        clap_model, clap_processor = load_clap(str(dev), owner="stable_audio")
         torch.cuda.empty_cache()  # Critical for 3090
         print(f"[LOAD] CLAP loaded on {dev}")
     except Exception as e:
@@ -83,6 +83,7 @@ def load_stable_audio(device: str = "0") -> tuple[bool, str]:
     # Warm-up
     print("[LOAD] Running tiny dummy generation...")
     try:
+        begin_generation()
         generate_audio(prompt="init", steps=10, length_sec=1.0, seed=0, num_waveforms_per_prompt=1)
         print("[LOAD] Model ready")
     except Exception as e:
@@ -104,7 +105,7 @@ def unload_stable_audio() -> None:
     # ← THIS IS THE KEY LINE — use the shared global unloader
     if clap_model is not None or clap_processor is not None:
         from models.clap import unload_clap
-        unload_clap()
+        unload_clap("stable_audio")
 
     # Also clear the local references (optional but clean)
     clap_model = None
@@ -119,6 +120,13 @@ def unload_stable_audio() -> None:
     set_current_device(None)
     print("[UNLOAD] Stable Audio + CLAP fully unloaded.")
 
+
+
+def begin_generation() -> None:
+    """Reset the cancel flag. Called once when a /stable_infer job starts, so a
+    Stop pressed at any point after that (even before diffusion) is honoured."""
+    global generation_active
+    generation_active = True
 
 
 def cancel_generation() -> None:
@@ -138,6 +146,7 @@ def generate_audio(
     guidance_scale=7.0,
     num_waveforms_per_prompt=1,
     eta=0.0,
+    progress_cb=None,
 ):
     """Generate audio using Stable Audio Open 1.0.
 
@@ -150,6 +159,7 @@ def generate_audio(
         guidance_scale: Classifier-free guidance scale (higher = stricter prompt adherence).
         num_waveforms_per_prompt: Number of variant waveforms to generate per prompt (1–4).
         eta: DDIM eta parameter (0.0 = deterministic, 1.0 = full stochastic).
+        progress_cb: Optional callable(step_done, total_steps) called after each diffusion step.
 
     Returns:
         Tuple containing:
@@ -164,17 +174,24 @@ def generate_audio(
     if pipe is None:
         raise RuntimeError("Stable Audio model not loaded. Call /stable_load32 first.")
 
+    # NOTE: the cancel flag is reset by begin_generation() at job start (not here),
+    # so a Stop pressed before diffusion begins is still honoured.
     global generation_active
-    generation_active = True
 
     if seed == -1:
         seed = random.randint(0, 2**32 - 1)
     generator = torch.Generator("cuda").manual_seed(seed)
 
     def callback(step: int, timestep: int, latents: torch.Tensor):
+        # Diffusers ignores this callback's return value, so cancellation must
+        # raise to actually stop the denoising loop (caught below).
         if not generation_active:
-            return True
-        return False
+            raise StopIteration
+        if progress_cb is not None:
+            try:
+                progress_cb(step + 1, steps)
+            except Exception:
+                pass
 
     try:
         outputs = pipe(
@@ -230,18 +247,22 @@ def generate_audio(
                 audio_np = audio_np.flatten()                     # → (samples,)
 
                 # Step 5: CLAP processing (now guaranteed to work)
-                text_inputs = clap_processor(text=[prompt], return_tensors="pt").to(pipe.device)
-                audio_inputs = clap_processor(
-                    audios=audio_np,
-                    sampling_rate=48000,
-                    return_tensors="pt",
-                    padding=True
-                ).to(pipe.device)
+                # CLAP is shared with ACE-Step and may live on another GPU
+                from models import clap as clap_mod
+                with clap_mod._lock:
+                    clap_dev = clap_model.device
+                    text_inputs = clap_processor(text=[prompt], return_tensors="pt").to(clap_dev)
+                    audio_inputs = clap_processor(
+                        audios=audio_np,
+                        sampling_rate=48000,
+                        return_tensors="pt",
+                        padding=True
+                    ).to(clap_dev)
 
-                with torch.no_grad():
-                    text_emb = clap_model.get_text_features(**text_inputs)
-                    audio_emb = clap_model.get_audio_features(**audio_inputs)
-                    similarity = (text_emb @ audio_emb.T).diag().item()
+                    with torch.no_grad():
+                        text_emb = clap_model.get_text_features(**text_inputs)
+                        audio_emb = clap_model.get_audio_features(**audio_inputs)
+                        similarity = (text_emb @ audio_emb.T).diag().item()
 
                 scores.append(float(similarity))
 

@@ -1,18 +1,23 @@
 // static/js/modules/generate-xtts.js
 
+import { registerEngine, describeResponse } from "./job-progress.js";
+
 export function initXTTSGenerate() {
   const genBtn   = document.getElementById("genBtn");
   const stopBtn  = document.getElementById("stopBtn");
   const status   = document.getElementById("genStatus");
   const result   = document.getElementById("result");
+  const job      = registerEngine("xtts", { genBtn, stopBtn, status, cancelUrl: "/xtts_cancel" });
 
   stopBtn.onclick = async () => {
-    await fetch("/xtts_cancel", { method: "POST" });
-    status.textContent = "Cancelled";
     stopBtn.disabled = true;
+    status.textContent = "Cancelling after the current chunk…";
+    await job.stop();
   };
 
   genBtn.onclick = async () => {
+    if (job.active) return;
+
     const payload = {
       text: document.getElementById("textInput").value.trim(),
       mode: document.getElementById("modeCloned").classList.contains("btn-light") ? "cloned" : "builtin",
@@ -37,39 +42,47 @@ export function initXTTSGenerate() {
       return;
     }
 
-    status.textContent = "Generating…";
-    stopBtn.disabled = false;
+    if (!(await job.begin())) return;
+    result.innerHTML = "";
 
-    const st = await fetch("/status").then(r => r.json());
-    if (!st.loaded) {
-      const device = document.getElementById("xttsDeviceSelect").value || "cpu";
-      await fetch("/load", {
+    try {
+      const st = await fetch("/status").then(r => r.json());
+      if (!st.loaded) {
+        const device = document.getElementById("xttsDeviceSelect").value || "cpu";
+        job.message(`Loading XTTS model on ${device}…`);
+        await fetch("/load", {
+          method: "POST",
+          headers: job.headers(),
+          body: JSON.stringify({ device })
+        });
+      }
+      if (job.cancelRequested) return job.end("Cancelled");
+
+      const resp = await fetch("/infer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ device })
-      });
-    }
+        headers: job.headers(),
+        body: JSON.stringify(payload)
+      }).then(r => r.json());
 
-    const resp = await fetch("/infer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }).then(r => r.json());
-
-    status.textContent = "";
-    stopBtn.disabled = true;
-
-    if (resp.audio_base64) {
-      result.innerHTML = `<audio controls class="w-100"><source src="data:audio/wav;base64,${resp.audio_base64}"></audio>`;
-    } else if (resp.filename) {
-      const relPath = resp.saved_rel;
-      const url = `/file/${encodeURIComponent(resp.filename)}?rel=${encodeURIComponent(relPath)}&t=${Date.now()}`;
-      result.innerHTML = `
-        <audio controls class="w-100">
-          <source src="${url}" type="audio/wav">
-        </audio>
-        <br>
-        <a href="${url}" target="_blank" class="btn btn-sm btn-outline-light mt-2">Download</a>`;
+      if (resp.audio_base64) {
+        result.innerHTML = `<audio controls class="w-100"><source src="data:audio/wav;base64,${resp.audio_base64}"></audio>`;
+        job.end("Done");
+      } else if (resp.filename) {
+        const relPath = resp.saved_rel;
+        const url = `/file/${encodeURIComponent(resp.filename)}?rel=${encodeURIComponent(relPath)}&t=${Date.now()}`;
+        result.innerHTML = `
+          <audio controls class="w-100">
+            <source src="${url}" type="audio/wav">
+          </audio>
+          <br>
+          <a href="${url}" target="_blank" class="btn btn-sm btn-outline-light mt-2">Download</a>`;
+        job.end("Done");
+      } else {
+        job.end(describeResponse(resp));
+      }
+    } catch (err) {
+      console.error(err);
+      job.end(`Error: ${err.message}`);
     }
   };
 }

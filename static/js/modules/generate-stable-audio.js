@@ -1,3 +1,5 @@
+import { registerEngine, describeResponse } from "./job-progress.js";
+
 // static/js/modules/generate-stable-audio.js
 
 window.loadTemplate = function(templateKey) {
@@ -59,43 +61,42 @@ export function initStableAudioGenerate() {
   const stopBtn = document.getElementById("stableStopBtn");
   const statusEl = document.getElementById("stableGenStatus");
   const resultEl = document.getElementById("stableResult");
+  const job = registerEngine("stable_audio", { genBtn, stopBtn, status: statusEl, cancelUrl: "/stable_cancel" });
 
   genBtn.onclick = async () => {
+    if (job.active) return;
+    if (!document.getElementById("stablePrompt").value.trim()) {
+      statusEl.textContent = "Missing prompt";
+      return;
+    }
+
+    if (!(await job.begin())) return;
     resultEl.innerHTML = "";
-    stopBtn.disabled = false;
 
-    const statusCheck = await fetch("/stable_status").then(r => r.json());
-    if (!statusCheck.loaded) {
-      statusEl.textContent = "Loading model...";
-      genBtn.disabled = true;
-
-      const device = document.getElementById("stableDeviceSelect")?.value || "0";
-      await fetch("/stable_load", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ device })
-      });
-
-      const poll = setInterval(async () => {
-        const status = await fetch("/stable_status").then(r => r.json());
-        if (status.loaded) {
-          clearInterval(poll);
-          statusEl.textContent = "Generating…";
-          await performGeneration();
-          genBtn.disabled = false;
-        }
-      }, 2000);
-    } else {
-      statusEl.textContent = "Generating…";
+    try {
+      const statusCheck = await fetch("/stable_status").then(r => r.json());
+      if (!statusCheck.loaded) {
+        const device = document.getElementById("stableDeviceSelect")?.value || "0";
+        job.message(`Loading Stable Audio model on GPU ${device}…`);
+        const loadResp = await fetch("/stable_load", {
+          method: "POST",
+          headers: job.headers(),
+          body: JSON.stringify({ device })
+        }).then(r => r.json()).catch(() => ({}));
+        if (loadResp.error) return job.end(`Load failed: ${loadResp.error}`);
+      }
+      if (job.cancelRequested) return job.end("Cancelled");
       await performGeneration();
+    } catch (err) {
+      console.error(err);
+      job.end("Request failed");
     }
   };
 
-  stopBtn.onclick = () => {
-    fetch("/stable_cancel", { method: "POST" }).then(() => {
-      statusEl.textContent = "Cancelled";
-      stopBtn.disabled = true;
-    });
+  stopBtn.onclick = async () => {
+    stopBtn.disabled = true;
+    statusEl.textContent = "Cancelling…";
+    await job.stop();
   };
 
   async function performGeneration() {
@@ -119,59 +120,46 @@ export function initStableAudioGenerate() {
       device: device
     };
 
-    if (!payload.prompt) {
-      statusEl.textContent = "Missing prompt";
-      stopBtn.disabled = true;
-      return;
-    }
+    const resp = await fetch("/stable_infer", {
+      method: "POST",
+      headers: job.headers(),
+      body: JSON.stringify(payload)
+    }).then(r => r.json());
 
-    try {
-      const resp = await fetch("/stable_infer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      }).then(r => r.json());
-
-      statusEl.textContent = "";
-      stopBtn.disabled = true;
-
-      if (resp.audios) {
-        let html = "";
-        resp.audios.forEach((a, i) => {
-          const label = a.is_best ? "Best" : `Variant ${i + 1}`;
-          const score = a.score !== null ? ` (Score: ${a.score.toFixed(3)})` : "";
-          html += `
-            <div class="mb-3">
-              <small class="text-white"><strong>${label}${score}</strong></small>
-              <audio controls class="w-100">
-                <source src="data:audio/wav;base64,${a.audio_base64}">
-              </audio>
-            </div>`;
-        });
-        resultEl.innerHTML = html;
-      } else if (resp.saved_files) {
-        let html = "";
-        resp.saved_files.forEach((file, i) => {
-          const label = file.is_best ? "Best" : `Variant ${i + 1}`;
-          const score = file.score !== null ? ` (Score: ${file.score.toFixed(3)})` : "";
-          const url = `/file/${encodeURIComponent(file.filename)}?rel=${encodeURIComponent(file.rel_path)}&t=${Date.now()}`;
-          html += `
-            <div class="mb-3">
-              <small class="text-white"><strong>${label}${score}</strong></small>
-              <audio controls class="w-100">
-                <source src="${url}">
-              </audio>
-            </div>`;
-        });
-        html += `<small class="text-muted d-block mt-1">Generated ${resp.num_generated} variants — all saved</small>`;
-        resultEl.innerHTML = html;
-      } else {
-        statusEl.textContent = resp.error || "Failed";
-      }
-    } catch (err) {
-      statusEl.textContent = "Request failed";
-      console.error(err);
-      stopBtn.disabled = true;
+    if (resp.audios && resp.audios.length) {
+      let html = "";
+      resp.audios.forEach((a, i) => {
+        const label = a.is_best ? "Best" : `Variant ${i + 1}`;
+        const score = a.score != null ? ` (Score: ${a.score.toFixed(3)})` : "";
+        html += `
+          <div class="mb-3">
+            <small class="text-white"><strong>${label}${score}</strong></small>
+            <audio controls class="w-100">
+              <source src="data:audio/wav;base64,${a.audio_base64}">
+            </audio>
+          </div>`;
+      });
+      resultEl.innerHTML = html;
+      job.end("Done");
+    } else if (resp.saved_files) {
+      let html = "";
+      resp.saved_files.forEach((file, i) => {
+        const label = file.is_best ? "Best" : `Variant ${i + 1}`;
+        const score = file.score != null ? ` (Score: ${file.score.toFixed(3)})` : "";
+        const url = `/file/${encodeURIComponent(file.filename)}?rel=${encodeURIComponent(file.rel_path)}&t=${Date.now()}`;
+        html += `
+          <div class="mb-3">
+            <small class="text-white"><strong>${label}${score}</strong></small>
+            <audio controls class="w-100">
+              <source src="${url}">
+            </audio>
+          </div>`;
+      });
+      html += `<small class="text-muted d-block mt-1">Generated ${resp.num_generated} variants — all saved</small>`;
+      resultEl.innerHTML = html;
+      job.end("Done");
+    } else {
+      job.end(describeResponse(resp));
     }
   }
 }

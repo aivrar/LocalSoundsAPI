@@ -2,7 +2,7 @@
 
 ![License: MIT](https://img.shields.io/github/license/aivrar/LocalSoundsAPI) ![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue) ![Python](https://img.shields.io/badge/Python-Portable-green) ![Stars](https://img.shields.io/github/stars/aivrar/LocalSoundsAPI)
 
-**Current release:** [v1.1 - One-Click Installer](https://github.com/aivrar/LocalSoundsAPI/releases/tag/v1.1)
+**Current release:** [v1.2 - Concurrent Engines & Live Progress](https://github.com/aivrar/LocalSoundsAPI/releases/tag/v1.2)
 
 **The ultimate portable, offline all-in-one audio studio**
 Text-to-Speech · Transcription - Subtitles - Music Generation · Sound Effects · Video Production · AI Chatbot
@@ -39,6 +39,9 @@ Everything runs locally from one folder — no installation, no internet needed 
 
 - **Run multiple instances**
   Use `(portable) LocalSoundsAPI-Multi.bat` or the **Launcher GUI** to launch several copies on different ports — great for parallel generation or different model setups.
+
+- **Engines run side by side, with live progress**
+  One instance can run different engines at the same time (e.g. a Stable Audio track while Kokoro reads a script) if your GPU(s) have the VRAM; jobs on the *same* engine run one at a time. A request for an engine that is busy — generating, or loading/unloading its model — gets an immediate `HTTP 503` with a `Retry-After` header and `{"error": "busy", "busy_with": "<engine>", ...}`; retry later, use another engine, or send it to another instance. Set `JOB_CONCURRENCY = "single"` in `config.py` (or env `LSAPI_JOB_CONCURRENCY=single`) for one job at a time per instance on small GPUs. Shared models are protected: Whisper can't be unloaded or moved while a job verifies with it, and CLAP stays loaded while either music engine uses it. `GET /job_status` lists the running jobs (engine, stage, chunk/step progress, percent, elapsed and ETA); the web UI uses it to show a progress bar per panel and to lock a panel's controls (except Stop) while its engine is busy.
 
 - **GUI Launcher**
   A tkinter desktop app (`launcher.bat`) that auto-detects GPUs, manages multiple instances, downloads models and tools, and consolidates all server logs into one window — no more separate cmd windows.

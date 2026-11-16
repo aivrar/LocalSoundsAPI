@@ -10,6 +10,7 @@ from . import ace_step
 from .settings_manager import bp as settings_bp
 from .voice_transcribe import bp as voice_transcribe_bp
 from . import infer_kokoro
+from . import job_status
 from . import chatbot
 from . import lmstudio
 from . import openrouter

@@ -9,10 +9,27 @@ class TTSClient:
         self.base_url = base_url.rstrip("/")
         self.session = requests.Session()
 
+    # ─── Busy-aware POST ─────────────────────────────────────────────────
+    # The server runs one job per engine at a time (or one per instance in
+    # "single" mode); while busy it answers 503 + Retry-After. Wait and retry.
+    def _post(self, endpoint: str, **kw):
+        while True:
+            r = self.session.post(f"{self.base_url}{endpoint}", **kw)
+            if r.status_code != 503:
+                return r
+            wait = int(r.headers.get("Retry-After", 5))
+            try:
+                busy_with = r.json().get("busy_with", "another job")
+            except ValueError:
+                busy_with = "another job"
+            print(f"BUSY  | {endpoint}: {busy_with} is busy → retrying in {wait}s")
+            time.sleep(wait)
+
     # ─── Load / Unload (fixed signatures) ─────────────────────────────────
     def _load(self, endpoint: str, name: str, device: str = "0"):
         try:
-            r = self.session.post(f"{self.base_url}{endpoint}", json={"device": device}, timeout=180)
+            # some models (e.g. Stable Audio) can take several minutes to load
+            r = self._post(endpoint, json={"device": device}, timeout=900)
             r.raise_for_status()
             print(f"{name} → LOADED on {device}")
             return True
@@ -22,7 +39,7 @@ class TTSClient:
 
     def _unload(self, endpoint: str, name: str):
         try:
-            r = self.session.post(f"{self.base_url}{endpoint}", timeout=10)
+            r = self._post(endpoint, timeout=60)
             r.raise_for_status()
             print(f"{name} → UNLOADED")
             return True
@@ -65,7 +82,7 @@ class TTSClient:
 
         start = time.time()
         try:
-            r = self.session.post(f"{self.base_url}{endpoint}", json=payload, timeout=2400)
+            r = self._post(endpoint, json=payload, timeout=2400)
             r.raise_for_status()
             result = r.json()
             elapsed = time.time() - start

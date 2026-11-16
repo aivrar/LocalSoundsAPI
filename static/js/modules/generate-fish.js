@@ -1,12 +1,15 @@
+import { registerEngine, describeResponse } from "./job-progress.js";
+
 export function initFishGenerate() {
   const genBtn   = document.getElementById("fishGenBtn");
   const stopBtn  = document.getElementById("fishStopBtn");
   const status   = document.getElementById("fishGenStatus");
   const result   = document.getElementById("fishResult");
-
-  let abortController = null;
+  const job      = registerEngine("fish", { genBtn, stopBtn, status, cancelUrl: "/fish_cancel" });
 
   genBtn.onclick = async () => {
+    if (job.active) return;
+
     const payload = {
       text:               document.getElementById("fishTextInput").value.trim(),
       ref_text:           document.getElementById("fishRefText").value.trim(),
@@ -31,52 +34,32 @@ export function initFishGenerate() {
       return;
     }
 
-    // Reset UI
-    status.textContent = "Generating…";
+    if (!(await job.begin())) return;
     result.innerHTML = "";
-    stopBtn.disabled = false;
-    genBtn.disabled = true;
-
-    // Abort controller for real cancellation
-    abortController = new AbortController();
 
     try {
       // Auto-load Fish model if not loaded
       const st = await fetch("/fish_status").then(r => r.json()).catch(() => ({ loaded: false }));
       if (!st.loaded) {
         const device = payload.fishDeviceSelect || "cuda:0";
-        status.textContent = `Loading FishSpeech model on ${device}…`;
+        job.message(`Loading FishSpeech model on ${device}…`);
         await fetch("/fish_load", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: job.headers(),
           body: JSON.stringify({ device })
         });
       }
+      if (job.cancelRequested) return job.end("Cancelled");
 
       // MAIN GENERATION
       const resp = await fetch("/fish_infer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: job.headers(),
         body: JSON.stringify(payload),
-        signal: abortController.signal,
       });
+      const data = await resp.json().catch(() => ({ error: `Server error ${resp.status}` }));
 
-      if (!resp.ok) {
-        const err = await resp.text();
-        throw new Error(`Server error ${resp.status}: ${err}`);
-      }
-
-      const data = await resp.json();
-
-      // SUCCESS UI
-      status.textContent = "Done!";
-      const mimeMap = {
-        wav:  "wav",
-        mp3:  "mpeg",
-        ogg:  "ogg",
-        flac: "x-flac",
-        m4a:  "mp4"
-      };
+      const mimeMap = { wav: "wav", mp3: "mpeg", ogg: "ogg", flac: "x-flac", m4a: "mp4" };
       const mime = mimeMap[data.format] || "wav";
 
       if (data.audio_base64) {
@@ -84,6 +67,7 @@ export function initFishGenerate() {
           <audio controls autoplay class="w-100">
             <source src="data:audio/${mime};base64,${data.audio_base64}" type="audio/${mime}">
           </audio>`;
+        job.end("Done!");
       } else if (data.filename) {
         const rel = data.saved_rel || data.filename;
         const url = `/file/${encodeURIComponent(data.filename)}?rel=${encodeURIComponent(rel)}&t=${Date.now()}`;
@@ -92,32 +76,25 @@ export function initFishGenerate() {
             <source src="${url}" type="audio/${mime}">
           </audio><br>
           <a href="${url}" target="_blank" class="btn btn-sm btn-outline-light mt-2">Download ${data.filename}</a>`;
-      }
-
-    } catch (err) {
-      if (err.name === "AbortError") {
-        status.textContent = "Cancelled by user";
+        job.end("Done!");
       } else {
-        console.error(err);
-        status.textContent = `Error: ${err.message}`;
+        job.end(describeResponse(data));
       }
-    } finally {
-      stopBtn.disabled = true;
-      genBtn.disabled = false;
-      abortController = null;
+    } catch (err) {
+      console.error(err);
+      job.end(`Error: ${err.message}`);
     }
   };
 
+  // The server stops after the chunk in progress; the UI stays locked until it does.
   stopBtn.onclick = async () => {
-    if (!abortController) return;
-
-    abortController.abort();         
-    await fetch("/fish_cancel", { method: "POST" }); 
-    status.textContent = "Cancelling…";
+    stopBtn.disabled = true;
+    status.textContent = "Cancelling after the current chunk…";
+    await job.stop();
   };
 
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && abortController) {
+    if (e.key === "Escape" && job.active && !stopBtn.disabled) {
       stopBtn.click();
     }
   });

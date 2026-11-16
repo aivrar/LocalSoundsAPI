@@ -86,7 +86,7 @@ def load_ace(device: str = "0") -> bool:
 
         # Load CLAP on the same device after ACE succeeds
         clap_device = f"cuda:{gpu_idx}"
-        load_clap(clap_device)
+        load_clap(clap_device, owner="ace_step")
         return True
 
     except Exception as e:
@@ -106,7 +106,7 @@ def unload_ace() -> None:
     model_loaded = False
     _current_gpu = None
     print("[ACE-UNLOAD] Done")
-    unload_clap()
+    unload_clap("ace_step")
 
 
 def is_model_loaded() -> bool:

@@ -343,6 +343,51 @@ curl -X POST http://127.0.0.1:5006/upload \
 
 ---
 
+## Concurrency, Busy Responses & Progress
+
+One LocalSoundsAPI instance can run **different engines at the same time** (for example a Stable Audio track while Kokoro reads a script), as long as your GPU(s) have room. Jobs on the **same engine** run one at a time. There is no server-side queue.
+
+| Situation | Response |
+|-----------|----------|
+| Engine already generating, loading or unloading | `503` + `Retry-After: 5` header |
+| Whisper load/unload/move while a job is verifying with it | `503` (`"busy_with": "whisper"`) |
+| Another engine's running job is using the same `save_path` folder | `409` + `Retry-After: 5` header |
+| Stop pressed (cancel) | `499` with `{"error": "Cancelled"}` |
+
+A busy response is an immediate refusal. The request is **not** stored or run later. Your script decides whether to wait `Retry-After` seconds and resend, use another engine, or send it to another instance. Body example:
+
+```json
+{"error": "busy", "busy_with": "kokoro", "mode": "per_engine",
+ "message": "...", "retry_after_sec": 5, "job": { "...": "the running job" }}
+```
+
+`[stand-alone-app]-API_client.py` shows the wait-and-retry pattern for load, unload and inference.
+
+**Strict mode:** set `JOB_CONCURRENCY = "single"` in `config.py` (or the environment variable `LSAPI_JOB_CONCURRENCY=single`) to allow only one job at a time across all engines, for small GPUs.
+
+### Job Status
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/job_status` | Running jobs with live progress |
+
+```json
+{"mode": "per_engine", "busy": true,
+ "jobs": [{"engine": "kokoro", "kind": "generate", "stage": "generating",
+           "message": "Chunk 3/9", "current": 2, "total": 9, "unit": "chunk",
+           "percent": 22.2, "elapsed_sec": 14.1, "eta_sec": 49.0, "client_id": null}],
+ "job": { "...": "oldest running job (backward compatible)" },
+ "last_jobs": { "kokoro": { "...": "last finished job per engine" } }}
+```
+
+`kind` is `generate`, `load` or `unload`. `stage` is `preparing`, `generating` or `finalizing`. TTS engines report chunks; Stable Audio reports diffusion steps; ACE-Step reports variants.
+
+### Cancelling Only Your Own Job
+
+Send any string in an `X-Job-Client-Id` header with your inference request. Sending the same header to the engine's cancel endpoint (`/xtts_cancel`, `/fish_cancel`, `/kokoro_stop`, `/stable_cancel`) then stops only that job and never someone else's. The response includes `"cancelled": true|false`. Cancel calls without the header behave as before.
+
+---
+
 ## Administration
 
 | Method | Endpoint | Description |

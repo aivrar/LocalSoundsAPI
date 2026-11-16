@@ -8,8 +8,10 @@ import subprocess
 import soundfile as sf
 from flask import request, jsonify, make_response
 from . import bp
+import job_state
+from job_state import gpu_job
 from config import OUTPUT_DIR, FFMPEG_BIN, PROJECTS_OUTPUT
-from models.stable_audio import generate_audio, load_stable_audio, unload_stable_audio, cancel_generation
+from models.stable_audio import generate_audio, load_stable_audio, unload_stable_audio, cancel_generation, begin_generation
 from models.stable_audio_state import is_model_loaded
 from save_utils import handle_save
 from audio_post import stable_post_process
@@ -27,6 +29,7 @@ def _ffmpeg_args(fmt: str):
     return []
 
 @bp.route("/stable_load", methods=["POST"])
+@gpu_job("stable_audio", kind="load")
 def stable_load():
     """Load the Stable Audio model onto a specific GPU.
 
@@ -45,6 +48,7 @@ def stable_load():
         return make_response(jsonify({"error": str(e)}), 500)
 
 @bp.route("/stable_unload", methods=["POST"])
+@gpu_job("stable_audio", kind="unload")
 def stable_unload():
     """Unload the Stable Audio + CLAP models from VRAM.
 
@@ -73,11 +77,12 @@ def stable_cancel():
     Response:
         200 → { "message": "Cancelled" }
     """
-def stable_cancel():
-    cancel_generation()
-    return make_response(jsonify({"message": "Cancelled"}), 200)
+    applied = job_state.cancel_job("stable_audio", cancel_generation)
+    return make_response(jsonify({"message": "Cancelled" if applied else "No matching Stable Audio job to cancel",
+                                  "cancelled": applied}), 200)
 
 @bp.route("/stable_infer", methods=["POST"])
+@gpu_job("stable_audio", on_start=begin_generation)
 def stable_infer():
     """Generate audio from a text prompt using Stable Audio 1.0.
 
@@ -143,6 +148,10 @@ def stable_infer():
             else:
                 save_dir = PROJECTS_OUTPUT / save_path
                 stem = save_path
+            # another engine's running job may target the same folder/file name
+            owner = job_state.claim_dir(save_dir)
+            if owner:
+                return job_state.dir_in_use_response(owner)
             save_dir.mkdir(parents=True, exist_ok=True)
         else:
             save_dir = None
@@ -152,6 +161,12 @@ def stable_infer():
         print(f"STEPS: {steps} | LENGTH: {length}s | FORMAT: {output_format.upper()}")
         print(f"WAVEFORMS: {num_waveforms} | SAVE: {should_save} | PATH: '{save_path or 'play in browser'}'")
 
+        def _on_step(done, total):
+            job_state.set_progress(done, total, unit="step",
+                                   message=f"Diffusion step {done}/{total}" if done < total
+                                   else "Scoring variants & post-processing")
+
+        job_state.set_stage("preparing", "Starting diffusion")
         results, sample_rate, final_seed = generate_audio(
             prompt=prompt,
             negative_prompt=negative_prompt,
@@ -160,8 +175,14 @@ def stable_infer():
             seed=seed,
             guidance_scale=guidance_scale,
             num_waveforms_per_prompt=num_waveforms,
-            eta=eta
+            eta=eta,
+            progress_cb=_on_step,
         )
+
+        if not results:
+            return make_response(jsonify({"error": "Cancelled"}), 200)
+
+        job_state.set_stage("finalizing", "Post-processing & saving")
 
         print(f"Generated {len(results)} waveform(s) | Seed: {final_seed}")
         processed_paths = []

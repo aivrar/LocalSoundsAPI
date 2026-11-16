@@ -9,6 +9,14 @@ VOICE_DIR   = APP_ROOT / "voices" # The app's directory for your referance voice
 OUTPUT_DIR  = APP_ROOT / "output_tts" # The app's work directory, can get cluttered up watch out.
 DELETE_OUTPUT_ON_STARTUP = True # Empty the app's work directory on each start up, stays clean
 
+# How many generations ONE LocalSoundsAPI instance runs at once:
+#   "per_engine" - different engines (XTTS, Fish, Kokoro, Stable Audio, ACE-Step) can run at
+#                  the same time if your GPU(s) have the VRAM; jobs on the SAME engine run one
+#                  at a time (a 2nd request gets HTTP 503 "busy" + Retry-After).
+#   "single"     - one job at a time across all engines. Safest for small GPUs.
+# Can also be set with the environment variable LSAPI_JOB_CONCURRENCY.
+JOB_CONCURRENCY = os.getenv("LSAPI_JOB_CONCURRENCY", "per_engine")
+
 # The following bin items you may already have installed somewhere, you can connect directly here.
 FFMPEG_BIN = APP_ROOT / "bin" / "ffmpeg" / "bin" # All modules need this
 RUBBERBAND_BIN = APP_ROOT / "bin" / "rubberband" # This is for adjusting pitch on TTS gens that have altered speeds

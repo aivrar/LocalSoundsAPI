@@ -193,7 +193,7 @@ def verify_with_whisper(
         return False
 
     audio = whisper.load_audio(wav_path)
-    result = whisper_mod.whisper_model.transcribe(
+    result = whisper_mod.transcribe(
         audio,
         language=language,
         fp16=False,

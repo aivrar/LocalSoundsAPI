@@ -1,3 +1,5 @@
+import { registerEngine, describeResponse } from "./job-progress.js";
+
 window.loadAceTemplate = function (key) {
   const el = document.getElementById("acePrompt");
   const t = {
@@ -21,6 +23,8 @@ export function initAceStepGenerate() {
   const genBtn = document.getElementById("aceGenBtn");
   const status = document.getElementById("aceGenStatus");
   const result = document.getElementById("aceResult");
+  // ACE-Step has no server-side cancel yet, so its Stop button stays disabled.
+  const job = registerEngine("ace_step", { genBtn, stopBtn: null, status });
 
   // live sliders
   ["aceSteps","aceDuration","aceGuidance","aceOmega","aceNumWaveforms",
@@ -34,50 +38,49 @@ export function initAceStepGenerate() {
     }
   });
 
-genBtn.onclick = async () => {
-  result.innerHTML = "";
-  status.textContent = "Generating…";
+  genBtn.onclick = async () => {
+    if (job.active) return;
 
-  // Fix: actually read and store the device value
-  const dev = document.querySelector("#aceDeviceSelect")?.value || "0";
+    const dev = document.querySelector("#aceDeviceSelect")?.value || "0";
 
-  const payload = {
-    prompt: document.getElementById("acePrompt").value.trim(),
-    duration: +document.getElementById("aceDuration").value,
-    steps: +document.getElementById("aceSteps").value,
-    guidance: +document.getElementById("aceGuidance").value,
-    omega: +document.getElementById("aceOmega").value,
-    min_guidance: +document.getElementById("aceMinGuidance").value,
-    guidance_interval: +document.getElementById("aceGuidanceInterval").value,
-    guidance_decay: +document.getElementById("aceGuidanceDecay").value,
-    guidance_text: +document.getElementById("aceGuidanceText").value,
-    guidance_lyric: +document.getElementById("aceGuidanceLyric").value,
-    scheduler: document.getElementById("aceScheduler").value,
-    cfg_type: document.getElementById("aceCfgType").value,
-    erg_tag: document.getElementById("aceErgTag").checked,
-    erg_lyric: document.getElementById("aceErgLyric").checked,
-    erg_diffusion: document.getElementById("aceErgDiffusion").checked,
-    oss_steps: document.getElementById("aceOssSteps").value,
-    seed: document.getElementById("aceSeed").value.trim() || "-1",
-    num_waveforms_per_prompt: +document.getElementById("aceNumWaveforms").value,
-    output_format: document.getElementById("aceOutputFormat").value,
-    save_path: document.getElementById("aceSavePath").value.trim() || null,
-    device: dev   // now works perfectly
-  };
+    const payload = {
+      prompt: document.getElementById("acePrompt").value.trim(),
+      duration: +document.getElementById("aceDuration").value,
+      steps: +document.getElementById("aceSteps").value,
+      guidance: +document.getElementById("aceGuidance").value,
+      omega: +document.getElementById("aceOmega").value,
+      min_guidance: +document.getElementById("aceMinGuidance").value,
+      guidance_interval: +document.getElementById("aceGuidanceInterval").value,
+      guidance_decay: +document.getElementById("aceGuidanceDecay").value,
+      guidance_text: +document.getElementById("aceGuidanceText").value,
+      guidance_lyric: +document.getElementById("aceGuidanceLyric").value,
+      scheduler: document.getElementById("aceScheduler").value,
+      cfg_type: document.getElementById("aceCfgType").value,
+      erg_tag: document.getElementById("aceErgTag").checked,
+      erg_lyric: document.getElementById("aceErgLyric").checked,
+      erg_diffusion: document.getElementById("aceErgDiffusion").checked,
+      oss_steps: document.getElementById("aceOssSteps").value,
+      seed: document.getElementById("aceSeed").value.trim() || "-1",
+      num_waveforms_per_prompt: +document.getElementById("aceNumWaveforms").value,
+      output_format: document.getElementById("aceOutputFormat").value,
+      save_path: document.getElementById("aceSavePath").value.trim() || null,
+      device: dev
+    };
 
     if (!payload.prompt) {
       status.textContent = "Missing prompt";
       return;
     }
 
+    if (!(await job.begin())) return;
+    result.innerHTML = "";
+
     try {
       const resp = await fetch("/ace_infer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: job.headers(),
         body: JSON.stringify(payload)
       }).then(r => r.json());
-
-      status.textContent = "";
 
       const html = (arr) => arr.map((a,i) => {
         const best = a.is_best ? "Best" : `Variant ${i+1}`;
@@ -89,12 +92,12 @@ genBtn.onclick = async () => {
                 <audio controls class="w-100"><source src="${src}"></audio></div>`;
       }).join("");
 
-      if (resp.audios) result.innerHTML = html(resp.audios);
-      else if (resp.saved_files) result.innerHTML = html(resp.saved_files);
-      else status.textContent = resp.error || "Failed";
+      if (resp.audios) { result.innerHTML = html(resp.audios); job.end("Done"); }
+      else if (resp.saved_files) { result.innerHTML = html(resp.saved_files); job.end("Done"); }
+      else job.end(describeResponse(resp));
     } catch (e) {
-      status.textContent = "Error";
       console.error(e);
+      job.end("Error");
     }
   };
 }
