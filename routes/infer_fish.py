@@ -240,6 +240,14 @@ def fish_infer():
 
 
 
+    # ——————— MODEL (loaded once, stays loaded) ———————
+    if not fish_mod.fish_loaded:
+        dev = resolve_device(d.get("fishDeviceSelect") or "cuda:0")
+        print(f"[MODEL] FISH not loaded → loading on {dev}")
+        ok, msg = fish_mod.load_fish(dev)
+        if not ok:
+            return jsonify({"error": msg}), 500
+
     # ——————— REFERENCE ENCODING (once) ———————
     ref_path = VOICE_DIR / d.get("voice")
     demo = fish_mod.FishSpeechDemo(
