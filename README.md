@@ -1,144 +1,180 @@
-# LocalSoundsAPI
+<div align="center">
 
-![License: MIT](https://img.shields.io/github/license/aivrar/LocalSoundsAPI) ![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue) ![Python](https://img.shields.io/badge/Python-Portable-green) ![Stars](https://img.shields.io/github/stars/aivrar/LocalSoundsAPI)
+# 🎧 LocalSoundsAPI
 
-**Current release:** [v1.2 - Concurrent Engines & Live Progress](https://github.com/aivrar/LocalSoundsAPI/releases/tag/v1.2)
+**A portable, offline AI audio studio for Windows.**
+Voice cloning · Text-to-speech · Music with vocals · Sound effects · Transcription · Subtitled video · AI writing assistant
+with a web UI **and** a local REST API.
 
-**The ultimate portable, offline all-in-one audio studio**
-Text-to-Speech · Transcription - Subtitles - Music Generation · Sound Effects · Video Production · AI Chatbot
+[![Release](https://img.shields.io/github/v/release/aivrar/LocalSoundsAPI)](https://github.com/aivrar/LocalSoundsAPI/releases/latest)
+![License: MIT](https://img.shields.io/github/license/aivrar/LocalSoundsAPI)
+![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue)
+![Python](https://img.shields.io/badge/Python-Portable-green)
+![Stars](https://img.shields.io/github/stars/aivrar/LocalSoundsAPI)
 
-![LocalSoundsAPI Interface](manual/01-introduction-uncollapsed.png)
+**[📥 Download](https://github.com/aivrar/LocalSoundsAPI/releases/latest)** ·
+**[📖 Wiki](https://github.com/aivrar/LocalSoundsAPI/wiki)** ·
+**[🚀 Getting started](https://github.com/aivrar/LocalSoundsAPI/wiki/Getting-Started)** ·
+**[🔌 API](https://github.com/aivrar/LocalSoundsAPI/wiki/API-Reference)** ·
+**[📘 PDF manual](manual/LocalSoundsAPI_Manual.pdf)**
 
-**LocalSoundsAPI** gives you both a full-featured **browser-based web interface** and a complete **local REST API** — use it interactively or call it from scripts, other apps, or automation tools.
+<img src="docs/images/hero.gif" alt="Kokoro narrating while Stable Audio renders a thunderstorm on another GPU, each with its own live progress bar" width="860">
 
-Everything runs locally from one folder — no installation, no internet needed after setup.
+<sub>Real-time capture: Kokoro narrates a script while Stable Audio renders a thunderstorm on a second GPU (the long wait is sped up 4×).</sub>
 
-### Included Engines (all fully local & offline)
-- **XTTS v2** – Top-tier multilingual voice cloning with speaker embeddings
-- **Fish Speech** – Extremely fast and expressive cloned voices
-- **Kokoro 82M** – Lightning-fast English TTS with 20 premium built-in voices
-- **Stable Audio Open 1.0** – Text-to-music and sound effects (CLAP-scored variants)
-- **ACE-Step 3.5B** – Advanced multi-line prompt music generation (style + lyrics)
-- **Whisper** – On-demand transcription & quality verification for every generated chunk
-- **Local LLM Chatbot** – Built-in llama.cpp assistant for writing prompts, scripts, lyrics, stories, and full projects
-- **OpenRouter / LM Studio support** – Optional cloud or external local backends for the chatbot
+</div>
 
+---
 
-## Key Features
-- **Professional post-processing on every engine**  
-  De-reverb, de-essing, loudness normalization (-23 LUFS), intelligent silence trimming, peak limiting, and optional Whisper verification with automatic retries.
+Everything runs **on your own machine from one folder**: no admin rights, no system Python, no cloud. After the models download once, it works fully offline.
 
-- **Full project system**  
-  Save jobs with progress tracking, automatic recovery (`##recover##`), and persistent `job.json` files.
+## ✨ What's inside
 
-- **Powerful built-in Chatbot**  
-  Helps you write perfect prompts, lyrics, stories, or entire scripts. Responses can be sent directly to any TTS or music engine with one click.
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="https://github.com/aivrar/LocalSoundsAPI/wiki/XTTS-Voice-Cloning"><img src="docs/images/xtts.png" alt="XTTS-v2 panel"></a>
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/XTTS-Voice-Cloning">XTTS-v2</a></b>: clone any voice from ~10 s of audio, 17 languages, 58 built-in speakers.
+</td>
+<td width="50%" valign="top">
+<a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Fish-Speech"><img src="docs/images/fish.png" alt="Fish Speech panel"></a>
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Fish-Speech">Fish Speech</a></b>: the most natural cloned voices, for final takes (slower).
+</td>
+</tr>
+<tr>
+<td valign="top">
+<a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Kokoro-TTS"><img src="docs/images/kokoro.png" alt="Kokoro panel"></a>
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Kokoro-TTS">Kokoro 82M</a></b>: tiny and very fast, 54 voices in 9 languages, runs well on CPU.
+</td>
+<td valign="top">
+<a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Stable-Audio"><img src="docs/images/stable-audio.png" alt="Stable Audio panel"></a>
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Stable-Audio">Stable Audio Open</a></b>: sound effects, ambiences and instrumentals up to 47 s, best variant picked by CLAP.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<a href="https://github.com/aivrar/LocalSoundsAPI/wiki/ACE-Step-Music"><img src="docs/images/ace-step.png" alt="ACE-Step panel"></a>
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/ACE-Step-Music">ACE-Step</a></b>: whole songs <b>with sung lyrics</b> from a style tag and <code>[verse]</code>/<code>[chorus]</code>.
+</td>
+<td valign="top">
+<a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Video-Production"><img src="docs/images/video-production.png" alt="Video Production panel"></a>
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Video-Production">Video Production</a></b>: audio + images → Whisper-subtitled video, 720p to 4K, vertical or transparent.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Chatbot"><img src="docs/images/chatbot.png" alt="Chatbot panel"></a>
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Chatbot">Chatbot</a></b>: local llama.cpp, LM Studio or OpenRouter writes scripts and lyrics; one click sends them to any engine.
+</td>
+<td valign="top">
+<a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Upload-and-Transcribe"><img src="docs/images/upload-transcribe.png" alt="Upload and transcribe panel"></a>
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Upload-and-Transcribe">Whisper</a></b>: transcribes your reference voices and <b>checks every generated chunk</b>, retrying any that don't match the text.
+</td>
+</tr>
+</table>
 
-- **Per-model device selection**  
-  Every model (XTTS, Fish, Kokoro, Stable Audio, ACE-Step, Whisper, local LLM) can be loaded on CPU or any available GPU independently — perfect for mixing heavy and light models.
+🔊 **Hear the results:** every engine page in the [wiki](https://github.com/aivrar/LocalSoundsAPI/wiki) has a sample generated with this app.
 
-- **Run multiple instances**
-  Use `(portable) LocalSoundsAPI-Multi.bat` or the **Launcher GUI** to launch several copies on different ports — great for parallel generation or different model setups.
+## 🧰 Features
 
-- **Engines run side by side, with live progress**
-  One instance can run different engines at the same time (e.g. a Stable Audio track while Kokoro reads a script) if your GPU(s) have the VRAM; jobs on the *same* engine run one at a time. A request for an engine that is busy — generating, or loading/unloading its model — gets an immediate `HTTP 503` with a `Retry-After` header and `{"error": "busy", "busy_with": "<engine>", ...}`; retry later, use another engine, or send it to another instance. Set `JOB_CONCURRENCY = "single"` in `config.py` (or env `LSAPI_JOB_CONCURRENCY=single`) for one job at a time per instance on small GPUs. Shared models are protected: Whisper can't be unloaded or moved while a job verifies with it, and CLAP stays loaded while either music engine uses it. `GET /job_status` lists the running jobs (engine, stage, chunk/step progress, percent, elapsed and ETA); the web UI uses it to show a progress bar per panel and to lock a panel's controls (except Stop) while its engine is busy.
+- **Engines run side by side.** Different engines generate at the same time (if you have the VRAM). Each panel has its own **live progress bar** with elapsed time and ETA. → [Concurrency & Progress](https://github.com/aivrar/LocalSoundsAPI/wiki/Concurrency-and-Progress)
+- **Any model on any GPU.** Every engine has its own device picker: music on the big card, speech on the small one, Kokoro and Whisper on CPU.
+- **Studio-grade cleanup.** De-reverb, de-essing, loudness normalization (-23 LUFS), silence trimming and peak limiting, plus optional Whisper verification with automatic retries.
+- **Long jobs that survive.** Scripts are chunked; saved projects keep a `job.json`, and `##recover##` resumes a stopped job where it left off.
+- **A real local API.** Every button is a JSON call, and each panel's **API Payload** button shows the exact request. Busy engines answer `503` with `Retry-After`; `GET /job_status` reports progress. → [API Reference](https://github.com/aivrar/LocalSoundsAPI/wiki/API-Reference)
+- **GUI launcher.** Start servers per GPU and port, download models and tools, and read all logs in one window. → [Launcher](https://github.com/aivrar/LocalSoundsAPI/wiki/Launcher)
+- **Presets.** Save and restore all your settings in one click.
 
-- **GUI Launcher**
-  A tkinter desktop app (`launcher.bat`) that auto-detects GPUs, manages multiple instances, downloads models and tools, and consolidates all server logs into one window — no more separate cmd windows.
+## 🚀 Quick start
 
-- **Video production tool**  
-  Turn any audio + transcription into a subtitled video (horizontal/vertical, solid color, transparent, or image/video background).
+1. **Get the code:** `git clone https://github.com/aivrar/LocalSoundsAPI.git`, or **Code → Download ZIP** and extract anywhere.
+2. **Double-click `install.bat`.** It downloads the portable Python environment and audio tools (~2.1 GB) from the [compatible release bundle](https://github.com/aivrar/LocalSoundsAPI/releases), checks their SHA-256 hashes, extracts them, and opens the launcher. No admin rights or system Python needed.
+   (`launcher.bat` on a fresh clone starts the installer automatically.)
+3. **Start the app:**
+   - **`launcher.bat`** (recommended): pick a GPU and port, click **Start**, then **Open in Browser**.
+   - **`(portable) LocalSoundsAPI-Single.bat`**: one instance on http://127.0.0.1:5006.
+   - **`(portable) LocalSoundsAPI-Multi.bat`**: several instances on consecutive ports.
+4. **Click Load** on an engine. Its model downloads the first time (or pre-download from the launcher's **Models & Tools** tab; about 35 GB for everything).
 
-- **Settings presets** – Save and load all your favorite parameters instantly.
+**Manual fallback:** download `portable-python-env-v1.7z` and `bin.zip` from the [v1.0 dependency bundle](https://github.com/aivrar/LocalSoundsAPI/releases/tag/v1.0) and extract both into the project root; they create `python/` and fill `bin/`.
 
-## Quick Start – Fully Portable (No Installation)
+Next: the [Getting Started guide](https://github.com/aivrar/LocalSoundsAPI/wiki/Getting-Started) walks through your first generation.
 
-1. **Download the repository code**  
-   Use `git clone https://github.com/aivrar/LocalSoundsAPI.git`, or choose **Code → Download ZIP** on GitHub and extract it anywhere you like.
+## 🔌 API in 10 lines
 
-2. **Run the one-click setup**
-   Double-click **`install.bat`**. It downloads the required portable Python environment and audio tools from the newest [compatible dependency bundle on GitHub Releases](https://github.com/aivrar/LocalSoundsAPI/releases), verifies their SHA-256 hashes, extracts them into the correct folders, and opens the launcher. No administrator rights or system Python are needed. The initial download is about 2.1 GB.
+```python
+import base64, requests
+API = "http://127.0.0.1:5006"
 
-   You can also double-click **`launcher.bat`** immediately after cloning; if the required files are missing, it starts `install.bat` automatically.
+requests.post(f"{API}/kokoro_load", json={"device": "cpu"})
+r = requests.post(f"{API}/kokoro_infer", json={
+    "text": "Hello from LocalSoundsAPI!", "voice": "af_heart",
+    "kokoroDeviceSelect": "cpu", "output_format": "wav"})
+open("hello.wav", "wb").write(base64.b64decode(r.json()["audio_base64"]))
+```
 
-   **Manual fallback:** Download `portable-python-env-v1.7z` and `bin.zip` from the [v1.0 dependency bundle](https://github.com/aivrar/LocalSoundsAPI/releases/tag/v1.0). Extract both archives into the LocalSoundsAPI project root. They create `python/` and populate `bin/` respectively.
+All endpoints, status codes and a retry-safe client are in the [API Reference](https://github.com/aivrar/LocalSoundsAPI/wiki/API-Reference). `[stand-alone-app]-API_client.py` is a complete working example.
 
-3. **Launch the app**
-   - **Launcher GUI (recommended):**
-     Double-click `launcher.bat`
-     → Opens a desktop app where you can select GPUs, add instances on any port, start/stop them, view all logs in one place, and download models or tools.
+## 💻 Requirements
 
-   - **Single instance (simple):**
-     Double-click `(portable) LocalSoundsAPI-Single.bat`
-     → Starts on port **5006** and opens http://127.0.0.1:5006 in your browser.
+| | Minimum | Comfortable |
+|---|---|---|
+| OS | Windows 10/11 64-bit | |
+| GPU | None (CPU works; Kokoro and Whisper are quick) | NVIDIA, 8–12 GB VRAM per busy engine |
+| Disk | ~5 GB + the models you use | ~40 GB for every model |
 
-   - **Multiple instances (command-line):**
-     Double-click `(portable) LocalSoundsAPI-Multi.bat`
-     → Asks how many instances and starting port, then opens separate cmd windows for each.
+Measured on two GPUs with **every engine loaded at once**: ≈ 12 GB for Stable Audio + ACE-Step + CLAP, ≈ 7 GB for XTTS + Fish + Kokoro + Whisper.
 
-**First use of each engine:** Its AI model downloads on demand (about 8–12 GB for all models). You can also pre-download selected models from the launcher's **Models & Tools** tab. Downloads can take 10–40 minutes depending on your connection.
+## 📁 Folders
 
-That's it – completely offline and portable after the first run!
+| Folder | What's in it |
+|---|---|
+| `models/` | AI models, auto-downloaded (`XTTS-v2/`, `fish-speech/`, `kokoro-82m/`, `stable-audio-open-1.0/`, `ace_step/`, `clap-htsat-unfused/`) |
+| `voices/` | Your reference clips for cloning |
+| `projects_output/` | Saved jobs and finished audio/video |
+| `brain/` | Chatbot history, archives and system prompts |
+| `settings/` | Saved presets |
+| `bin/` | Portable FFmpeg, RubberBand, eSpeak-ng |
+| `python/` | The portable Python environment |
 
-## Important Folders
-- `models/` – Place or auto-download TTS/music models here
-- `voices/` – Your reference voice samples for cloning
-- `projects_output/` – All saved jobs and final outputs
-- `brain/` – Chatbot history, archives, and system prompts
-- `settings/` – Your saved parameter presets
-- `bin/` – Bundled ffmpeg, rubberband, eSpeak-ng
-- `python/` – Complete portable Python environment
+<details>
+<summary><b>Full project structure</b></summary>
 
-
-## Project Structure
 ```
 project-root/
-├── ACE-Step/                  # Bundled ACE-Step repo (music generation)
-├── bin/                       # Portable tools
-│   ├── ffmpeg/
-│   ├── rubberband/
-│   └── espeak-ng/
-├── brain/                     # Chatbot memory
-│   ├── context_history/       # Current + archived chats
-│   └── system_prompt.json
-├── fish-speech/               # Bundled Fish Speech repo
+├── ACE-Step/                  # Bundled ACE-Step code (music generation)
+├── fish-speech/               # Bundled Fish Speech code
+├── bin/                       # ffmpeg/, rubberband/, espeak-ng/
+├── brain/                     # Chatbot memory (context_history/, system_prompt.json)
 ├── models/                    # All models (auto-downloaded or placed here)
-│   ├── XTTS-v2/
-│   ├── fish-speech-1.5/
-│   ├── kokoro-82m/
-│   ├── stable-audio-open-1.0/
-│   ├── ace_step/
-│   └── clap-htsat-unfused/
 ├── projects_output/           # Saved jobs and final outputs
-├── voices/                    # Your reference voice samples
+├── voices/                    # Reference voice samples
 ├── settings/                  # Saved parameter presets
-├── static/                    # Web UI (CSS, JS, icons)
-├── templates/                 # HTML pages
-├── routes/                    # All Flask endpoints
-├── python/                    # Portable Python environment (from the 7z)
+├── static/  templates/        # Web UI
+├── routes/                    # Flask endpoints
+├── python/                    # Portable Python environment
 ├── scripts/install.ps1        # Download, verification, and extraction logic
 ├── install.bat                # One-click first-time setup
-├── launcher.py                # GUI launcher (instance manager, model downloads)
-├── launcher.bat               # Runs the launcher with portable Python
+├── launcher.py / launcher.bat # GUI launcher
 ├── (portable) LocalSoundsAPI-Single.bat
 ├── (portable) LocalSoundsAPI-Multi.bat
-├── main.py
-├── config.py
-└── requirements.txt
+├── main.py  config.py  requirements.txt
 ```
+</details>
 
+## 💡 Tips
 
-## Why This Feels So Smooth
-- **Completely self-contained** – The bundled portable Python environment is isolated from your system Python. No pip installs, no conda environments, no dependency conflicts, no PATH headaches. Just extract and run.
-- **Truly offline** – After the initial model downloads (which you can do once), everything works 100% without internet.
-- **No admin rights needed** – Perfect for work/school computers or USB stick setups.
-- **Instant multi-GPU support** – Load heavy models on your best GPU and lighter ones (Whisper, Kokoro, Fish) on another or on CPU — all from the same interface.
+- **Low VRAM?** Keep big models on your strongest GPU and run Whisper and Kokoro on CPU, or set `JOB_CONCURRENCY = "single"` in `config.py`.
+- **Drafts vs. final:** iterate with Kokoro or XTTS, then render the final take with Fish Speech.
+- **Keep your work:** fill in **Save Path** to write into `projects_output/`; unsaved results are temporary.
+- **Stuck?** See [Troubleshooting & FAQ](https://github.com/aivrar/LocalSoundsAPI/wiki/Troubleshooting-and-FAQ) or [open an issue](https://github.com/aivrar/LocalSoundsAPI/issues).
 
-### Tips for the Best Experience
-- **First run?** Let the app auto-download the models you need (XTTS, Fish, Kokoro, Stable Audio, ACE-Step, CLAP, Whisper). It only happens once per model.
-- **Low VRAM?** Use the per-model device selectors — keep big models on your strongest GPU and run Whisper/Kokoro on CPU or a smaller card.
-- **Want to generate faster?** Launch multiple instances with `LocalSoundsAPI-Multi.bat` — one for TTS, one for music, one for the chatbot, etc.
-- **Chatbot for content creation** – Stuck on a prompt or lyric? Ask the built-in assistant — then click the little icons under its reply to send the text straight to XTTS, Fish, Kokoro, Stable Audio, or ACE-Step.
-- **Save everything you like** – Use the “Save Path” field to create permanent projects in `projects_output/`. Temporary generations disappear when you close the app (unless saved).
+## 📜 License
 
-Enjoy a clean, powerful, completely local creative workflow — no cloud, no subscriptions, no compromises! 🎧✨
+LocalSoundsAPI is [MIT-licensed](LICENSE). The AI models have **their own licenses** (e.g. XTTS-v2: Coqui Public Model License; Stable Audio Open: Stability AI Community License; Fish Speech: CC BY-NC-SA 4.0). Check them before commercial use.
+
+<div align="center">
+
+If LocalSoundsAPI is useful to you, a ⭐ helps others find it · [💖 Sponsor](https://github.com/sponsors/aivrar)
+
+</div>

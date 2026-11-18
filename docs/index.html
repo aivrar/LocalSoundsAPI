@@ -13,16 +13,17 @@ footer{color:#8b949e;font-size:.9rem;margin-top:3rem;border-top:1px solid #30363
 <h1>LocalSoundsAPI</h1>
 <p class="tag">The portable, offline all-in-one AI audio studio — text-to-speech, voice cloning, music, sound effects, transcription and subtitled video, with a browser UI and a local REST API.</p>
 <a class="btn" href="https://github.com/aivrar/LocalSoundsAPI">View on GitHub</a>
-<a class="btn s" href="https://github.com/aivrar/LocalSoundsAPI/releases">Download release</a>
-<img src="https://raw.githubusercontent.com/aivrar/LocalSoundsAPI/main/manual/01-introduction-uncollapsed.png" alt="LocalSoundsAPI interface">
+<a class="btn s" href="https://github.com/aivrar/LocalSoundsAPI/releases/latest">Download release</a>
+<a class="btn s" href="https://github.com/aivrar/LocalSoundsAPI/wiki">Wiki &amp; guides</a>
+<img src="images/hero.gif" alt="Kokoro narrating while Stable Audio renders a thunderstorm on another GPU, each with a live progress bar">
 <p>Everything runs locally from one folder on Windows 10/11 — no system install, no admin rights, and no internet needed after models are downloaded. Use it interactively in the browser or call it from scripts and automation tools.</p>
 <h2>Included engines (all local)</h2>
-<ul><li><b>XTTS v2</b> – multilingual voice cloning</li><li><b>Fish Speech</b> – fast, expressive cloned voices</li>
-<li><b>Kokoro 82M</b> – fast English TTS with 20 built-in voices</li><li><b>Stable Audio Open 1.0</b> – text-to-music and sound effects (CLAP-scored)</li>
-<li><b>ACE-Step 3.5B</b> – music generation with style + lyrics prompts</li><li><b>Whisper</b> – transcription and quality verification</li>
+<ul><li><b>XTTS v2</b> – multilingual voice cloning</li><li><b>Fish Speech</b> – the most natural cloned voices, for final takes</li>
+<li><b>Kokoro 82M</b> – very fast TTS with 54 built-in voices in 9 languages, great on CPU</li><li><b>Stable Audio Open 1.0</b> – text-to-music and sound effects (CLAP-scored)</li>
+<li><b>ACE-Step 3.5B</b> – whole songs with sung lyrics from style + lyrics prompts</li><li><b>Whisper</b> – transcription and quality verification</li>
 <li><b>Local LLM chatbot</b> (llama.cpp), with optional OpenRouter / LM Studio backends</li></ul>
 <h2>Key features</h2>
-<ul><li>Post-processing on every engine: de-reverb, de-essing, -23 LUFS loudness normalization, silence trimming, peak limiting, optional Whisper verification with retries</li>
+<ul><li>Different engines run side by side, each with a live progress bar, elapsed time and ETA</li><li>Post-processing on every engine: de-reverb, de-essing, -23 LUFS loudness normalization, silence trimming, peak limiting, optional Whisper verification with retries</li>
 <li>Project system with progress tracking and automatic recovery</li><li>Chatbot that sends prompts, lyrics and scripts straight to any TTS or music engine</li>
 <li>Per-model CPU/GPU device selection for multi-GPU setups</li><li>Multiple instances on different ports, managed from a GUI launcher with model downloads and unified logs</li>
 <li>Video tool: turn audio + transcription into subtitled horizontal or vertical videos</li><li>Settings presets</li></ul>
@@ -32,6 +33,6 @@ cd LocalSoundsAPI
 install.bat      # one-click setup: portable Python + tools (~2.1 GB)
 launcher.bat     # GUI launcher, or run "(portable) LocalSoundsAPI-Single.bat"
                  # → http://127.0.0.1:5006</pre>
-<p>Each engine's model downloads on first use (about 8–12 GB for all models), or pre-download them from the launcher's Models &amp; Tools tab.</p>
+<p>Each engine's model downloads on first use (about 35 GB for all models), or pre-download them from the launcher's Models &amp; Tools tab.</p>
 <footer>LocalSoundsAPI by Chris Errickson · MIT License · <a href="https://github.com/aivrar/LocalSoundsAPI">github.com/aivrar/LocalSoundsAPI</a></footer>
 </div></body></html>

@@ -75,6 +75,13 @@ def transcribe(audio, **kwargs):
     with _lock:
         if whisper_model is None:
             return None
+        dev = getattr(whisper_model, "device", None)
+        if dev is not None and dev.type == "cuda":
+            # Whisper's word-timestamp Triton kernels launch on the *current* CUDA
+            # device; on a second GPU (cuda:1) that fails with "Pointer argument
+            # cannot be accessed from Triton" unless we switch to the model's GPU.
+            with torch.cuda.device(dev):
+                return whisper_model.transcribe(audio, **kwargs)
         return whisper_model.transcribe(audio, **kwargs)
 
 def load_whisper(device=None):
