@@ -38,7 +38,7 @@ Everything runs **on your own machine from one folder**: no admin rights, no sys
 </td>
 <td width="50%" valign="top">
 <a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Fish-Speech"><img src="docs/images/fish.png" alt="Fish Speech panel"></a>
-<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Fish-Speech">Fish Speech</a></b>: the most natural cloned voices, for final takes (slower).
+<b><a href="https://github.com/aivrar/LocalSoundsAPI/wiki/Fish-Speech">Fish Speech</a></b>: the most natural cloned voices, for final takes.
 </td>
 </tr>
 <tr>
