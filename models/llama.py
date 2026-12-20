@@ -6,18 +6,28 @@ from llama_cpp import Llama
 import torch
 import time
 from config import LLM_DEVICE
-LLM_GPU_ID = int(LLM_DEVICE.strip())
 
-if not (0 <= LLM_GPU_ID < torch.cuda.device_count()):
-    raise RuntimeError(
-        f"LLM_DEVICE={LLM_GPU_ID} is invalid. "
-        f"You have {torch.cuda.device_count()} GPUs (0–{torch.cuda.device_count()-1})"
+_raw_device = str(LLM_DEVICE).strip().lower()
+LLM_GPU_ID = -1 if _raw_device == "cpu" else int(_raw_device)
+
+if LLM_GPU_ID >= 0 and (not torch.cuda.is_available() or torch.cuda.device_count() == 0):
+    print(f"[LLAMA] LLM_DEVICE={LLM_DEVICE!r} requested, but no CUDA GPU is available — falling back to CPU mode")
+    LLM_GPU_ID = -1
+
+if LLM_GPU_ID >= 0:
+    if not (0 <= LLM_GPU_ID < torch.cuda.device_count()):
+        raise RuntimeError(
+            f"LLM_DEVICE={LLM_GPU_ID} is invalid. "
+            f"You have {torch.cuda.device_count()} GPUs (0–{torch.cuda.device_count()-1})"
+        )
+    tensor_split = [100 if i == LLM_GPU_ID else 0 for i in range(torch.cuda.device_count())]
+    print(
+        f"[LLAMA] LLM will be forced onto GPU {LLM_GPU_ID} "
+        f"→ {torch.cuda.get_device_name(LLM_GPU_ID)}"
     )
-
-tensor_split = [100 if i == LLM_GPU_ID else 0 for i in range(torch.cuda.device_count())]
-
-print(f"[LLAMA] LLM will be forced onto GPU {LLM_GPU_ID} "
-      f"→ {torch.cuda.get_device_name(LLM_GPU_ID)}")
+else:
+    tensor_split = None
+    print("[LLAMA] LLM configured for CPU mode")
 #print(f"[LLAMA] tensor_split = {tensor_split}")
 
 # Global state
@@ -52,20 +62,23 @@ def load_llama(model_path: str, n_ctx: int = 8192, n_gpu_layers: int = 999) -> s
             print(f"[LLAMA] ERROR: File not found → {model_path}")
             raise FileNotFoundError(model_path)
 
+        effective_gpu_layers = 0 if LLM_GPU_ID < 0 else n_gpu_layers
+        use_rpc_tensor = LLM_GPU_ID >= 0 and tensor_split is not None
+
         print(f"[LLAMA] File exists → {os.path.getsize(model_path) / 1e9:.2f} GB")
         print("[LLAMA] Step 2 → About to call Llama() constructor...")
         print("[LLAMA] If you see this and nothing after → it's stuck in CUDA/driver init")
-        print(f"[LLAMA] n_gpu_layers = {n_gpu_layers} → 0 = CPU, >0 = GPU")
+        print(f"[LLAMA] n_gpu_layers = {effective_gpu_layers} → 0 = CPU, >0 = GPU")
 
         start_time = time.time()
         llm = Llama(
             model_path=model_path,
             n_ctx=n_ctx,
             n_batch=512,
-            n_gpu_layers=n_gpu_layers,
-            main_gpu=LLM_GPU_ID,
+            n_gpu_layers=effective_gpu_layers,
+            main_gpu=max(LLM_GPU_ID, 0),
             tensor_split=tensor_split,    # e.g. [0, 100] or [0, 0, 100]
-            rpc_tensor=True,              # mandatory when using tensor_split            
+            rpc_tensor=use_rpc_tensor,
             verbose=True,
             logits_all=True,
         )
@@ -74,7 +87,7 @@ def load_llama(model_path: str, n_ctx: int = 8192, n_gpu_layers: int = 999) -> s
 
         current_model_path = model_path
         model_loaded = True
-        mode = "CPU" if n_gpu_layers == 0 else "GPU"
+        mode = "CPU" if effective_gpu_layers == 0 else "GPU"
         print(f"[LLAMA] MODEL FULLY LOADED on {mode} — READY FOR INFERENCE")
         print("="*80 + "\n")
         return f"Loaded on {mode} ({load_time:.1f}s)"
@@ -108,7 +121,8 @@ def unload_llama(force=False) -> None:
 
     current_model_path = None
     model_loaded = False
-    torch.cuda.empty_cache()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
     gc.collect()
     print("[LLAMA] VRAM cleared + GC done")
 
