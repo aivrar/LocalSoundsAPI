@@ -46,7 +46,7 @@ PROJECTS_OUTPUT = APP_ROOT / "projects_output"
 
 # The local llama cpp needs to be hardcoded to LLM_DEVICE on start up 
 # to which device to go to. Can be "cpu" for CPU.
-LLM_DEVICE = "cpu" 
+LLM_DEVICE = "0" 
 # LLM_DIRECTORY wherever you keep your .gguf models. 
 # I have this set to my LM Studio drive because my .ggufs are there.
 LLM_DIRECTORY = r"E:\LL STUDIO" 

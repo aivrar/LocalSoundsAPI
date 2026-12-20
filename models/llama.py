@@ -7,7 +7,12 @@ import torch
 import time
 from config import LLM_DEVICE
 
-LLM_GPU_ID = -1 if LLM_DEVICE.strip().lower() == "cpu" else int(LLM_DEVICE.strip())
+_raw_device = str(LLM_DEVICE).strip().lower()
+LLM_GPU_ID = -1 if _raw_device == "cpu" else int(_raw_device)
+
+if LLM_GPU_ID >= 0 and (not torch.cuda.is_available() or torch.cuda.device_count() == 0):
+    print(f"[LLAMA] LLM_DEVICE={LLM_DEVICE!r} requested, but no CUDA GPU is available — falling back to CPU mode")
+    LLM_GPU_ID = -1
 
 if LLM_GPU_ID >= 0:
     if not (0 <= LLM_GPU_ID < torch.cuda.device_count()):
@@ -57,13 +62,13 @@ def load_llama(model_path: str, n_ctx: int = 8192, n_gpu_layers: int = 999) -> s
             print(f"[LLAMA] ERROR: File not found → {model_path}")
             raise FileNotFoundError(model_path)
 
+        effective_gpu_layers = 0 if LLM_GPU_ID < 0 else n_gpu_layers
+        use_rpc_tensor = LLM_GPU_ID >= 0 and tensor_split is not None
+
         print(f"[LLAMA] File exists → {os.path.getsize(model_path) / 1e9:.2f} GB")
         print("[LLAMA] Step 2 → About to call Llama() constructor...")
         print("[LLAMA] If you see this and nothing after → it's stuck in CUDA/driver init")
-        print(f"[LLAMA] n_gpu_layers = {n_gpu_layers} → 0 = CPU, >0 = GPU")
-
-        effective_gpu_layers = 0 if LLM_GPU_ID < 0 else n_gpu_layers
-        use_rpc_tensor = LLM_GPU_ID >= 0 and tensor_split is not None
+        print(f"[LLAMA] n_gpu_layers = {effective_gpu_layers} → 0 = CPU, >0 = GPU")
 
         start_time = time.time()
         llm = Llama(
